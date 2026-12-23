@@ -1,0 +1,1509 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Неоновый Драйв — Аркадные Гонки</title>
+    <!-- Tailwind CSS для чистого и адаптивного интерфейса -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифты для спортивного стиля -->
+    <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Montserrat:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* Базовые стили и шрифты */
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #0b0e17;
+            font-family: 'Montserrat', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .font-racing {
+            font-family: 'Russo One', sans-serif;
+            letter-spacing: 0.05em;
+        }
+        /* Холст занимает весь доступный экран */
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        /* Стеклянный эффект для панелей */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+        }
+        /* Кнопки с объемом и свечением */
+        .btn-glow {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 0 20px rgba(249, 115, 22, 0.45);
+        }
+        .btn-glow:hover {
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 0 30px rgba(249, 115, 22, 0.75);
+        }
+        .btn-glow:active {
+            transform: translateY(1px) scale(0.98);
+        }
+        /* Карточки выбора машин */
+        .car-card {
+            transition: all 0.25s ease;
+            border: 2px solid transparent;
+        }
+        .car-card.selected {
+            border-color: #f97316;
+            background: rgba(249, 115, 22, 0.16);
+            box-shadow: 0 0 20px rgba(249, 115, 22, 0.35);
+            transform: translateY(-3px);
+        }
+        /* Анимация пульсации для нитро */
+        @keyframes nitroPulse {
+            0%, 100% { box-shadow: 0 0 12px #38bdf8; }
+            50% { box-shadow: 0 0 24px #0ea5e9, 0 0 8px #ffffff; }
+        }
+        .nitro-active {
+            animation: nitroPulse 0.4s infinite;
+        }
+        /* Сенсорные кнопки для мобильных */
+        .touch-btn {
+            background: rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(8px);
+            border: 1.5px solid rgba(255, 255, 255, 0.25);
+            transition: background 0.1s, transform 0.1s;
+        }
+        .touch-btn:active, .touch-btn.pressed {
+            background: rgba(249, 115, 22, 0.45);
+            border-color: #fb923c;
+            transform: scale(0.93);
+        }
+        .touch-nitro:active, .touch-nitro.pressed {
+            background: rgba(14, 165, 233, 0.55);
+            border-color: #7dd3fc;
+        }
+    </style>
+</head>
+<body class="text-white">
+
+    <!-- Игровой контейнер на весь экран -->
+    <div id="gameContainer" class="relative w-screen h-screen overflow-hidden">
+        <!-- Основной холст игры -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- HUD (верхняя панель во время игры) -->
+        <div id="hud" class="hidden absolute top-0 left-0 right-0 p-3 sm:p-5 flex justify-between items-start pointer-events-none z-20">
+            <!-- Левая часть: Очки, Дистанция, Монеты -->
+            <div class="flex flex-col gap-2">
+                <div class="glass-panel rounded-2xl px-4 py-2 flex items-center gap-4 sm:gap-6">
+                    <div>
+                        <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-bold">Очки</div>
+                        <div id="scoreDisplay" class="font-racing text-xl sm:text-2xl text-white">0</div>
+                    </div>
+                    <div class="h-8 w-px bg-white/15"></div>
+                    <div>
+                        <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-bold">Монеты</div>
+                        <div class="font-racing text-xl sm:text-2xl text-amber-400 flex items-center gap-1">
+                            <span>●</span>
+                            <span id="coinsDisplay">0</span>
+                        </div>
+                    </div>
+                    <div class="hidden sm:block h-8 w-px bg-white/15"></div>
+                    <div class="hidden sm:block">
+                        <div class="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-bold">Рекорд</div>
+                        <div id="bestScoreHud" class="font-racing text-xl text-emerald-400">0</div>
+                    </div>
+                </div>
+                <!-- Индикатор времени суток -->
+                <div class="glass-panel rounded-full px-3 py-1 inline-flex items-center gap-2 self-start">
+                    <span id="envIcon" class="text-sm">🌅</span>
+                    <span id="envName" class="text-xs font-bold tracking-wide text-slate-200">Закат</span>
+                    <span class="text-slate-500">•</span>
+                    <span id="distanceDisplay" class="text-xs font-bold text-orange-300">0 м</span>
+                </div>
+            </div>
+
+            <!-- Правая часть: Скорость, Нитро, Кнопки паузы/звука -->
+            <div class="flex flex-col items-end gap-2">
+                <div class="flex items-center gap-2 pointer-events-auto">
+                    <button id="muteBtn" title="Звук" class="glass-panel w-10 h-10 rounded-xl flex items-center justify-center hover:bg-white/15 transition cursor-pointer text-lg">
+                        🔊
+                    </button>
+                    <button id="pauseBtn" title="Пауза (P)" class="glass-panel w-10 h-10 rounded-xl flex items-center justify-center hover:bg-white/15 transition cursor-pointer font-bold">
+                        ❚❚
+                    </button>
+                </div>
+
+                <!-- Спидометр и Нитро-шкала -->
+                <div class="glass-panel rounded-2xl px-4 py-2 flex flex-col items-end min-w-[140px] sm:min-w-[175px]">
+                    <div class="flex items-baseline gap-1.5">
+                        <span id="speedDisplay" class="font-racing text-2xl sm:text-3xl text-orange-400">0</span>
+                        <span class="text-xs font-bold text-slate-400 uppercase">км/ч</span>
+                    </div>
+                    <!-- Шкала Нитро -->
+                    <div class="w-full mt-1.5">
+                        <div class="flex justify-between text-[10px] font-bold uppercase tracking-wider mb-1">
+                            <span class="text-sky-300">Нитро</span>
+                            <span id="nitroPercent" class="text-slate-300">100%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+                            <div id="nitroBar" class="h-full bg-gradient-to-r from-sky-500 via-cyan-400 to-blue-300 rounded-full transition-all duration-75" style="width: 100%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Сенсорные кнопки управления (показываются на тач-устройствах / узких экранах) -->
+        <div id="touchControls" class="hidden absolute bottom-5 left-0 right-0 px-5 flex justify-between items-end pointer-events-none z-20">
+            <div class="flex gap-3 pointer-events-auto">
+                <button id="btnLeft" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-3xl font-bold text-white shadow-lg">
+                    ◀
+                </button>
+                <button id="btnRight" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl flex items-center justify-center text-3xl font-bold text-white shadow-lg">
+                    ▶
+                </button>
+            </div>
+            <div class="pointer-events-auto">
+                <button id="btnNitro" class="touch-btn touch-nitro w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center text-white shadow-lg border-2 border-sky-400/50">
+                    <span class="text-2xl">⚡</span>
+                    <span class="text-[10px] font-racing tracking-wider text-sky-200 mt-0.5">НИТРО</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- СТАРТОВОЕ МЕНЮ -->
+        <div id="startScreen" class="absolute inset-0 flex items-center justify-center p-4 z-30 bg-slate-950/60 backdrop-blur-sm">
+            <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-2xl w-full flex flex-col items-center text-center">
+                <!-- Заголовок -->
+                <div class="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold tracking-widest uppercase mb-2">
+                    Аркадные гонки
+                </div>
+                <h1 class="font-racing text-4xl sm:text-6xl bg-gradient-to-r from-orange-400 via-amber-300 to-rose-500 bg-clip-text text-transparent drop-shadow-sm">
+                    НЕОНОВЫЙ ДРАЙВ
+                </h1>
+                <p class="text-slate-300 text-sm sm:text-base mt-2 max-w-md">
+                    Обгоняйте трафик, собирайте монеты и используйте нитро, чтобы поставить новый рекорд скорости!
+                </p>
+
+                <!-- Выбор машины -->
+                <div class="w-full mt-6">
+                    <div class="text-xs font-bold uppercase tracking-widest text-slate-400 mb-3">Выберите автомобиль</div>
+                    <div class="grid grid-cols-3 gap-3 sm:gap-4" id="carSelection">
+                        <!-- Карточка 1: Спорткар -->
+                        <div class="car-card selected glass-panel rounded-2xl p-3 sm:p-4 cursor-pointer flex flex-col items-center" data-car="0">
+                            <div class="w-12 h-20 mb-2 flex items-center justify-center">
+                                <!-- Иконка Спорткара -->
+                                <svg viewBox="0 0 60 110" class="w-full h-full drop-shadow-lg">
+                                    <rect x="6" y="18" width="8" height="20" rx="3" fill="#111"/>
+                                    <rect x="46" y="18" width="8" height="20" rx="3" fill="#111"/>
+                                    <rect x="6" y="72" width="8" height="22" rx="3" fill="#111"/>
+                                    <rect x="46" y="72" width="8" height="22" rx="3" fill="#111"/>
+                                    <path d="M12,18 C12,6 48,6 48,18 L50,86 C50,98 10,98 10,86 Z" fill="#ef4444"/>
+                                    <path d="M16,32 L44,32 L40,48 L20,48 Z" fill="#0f172a"/>
+                                    <path d="M18,74 L42,74 L44,62 L16,62 Z" fill="#0f172a"/>
+                                    <rect x="27" y="8" width="6" height="88" fill="#ffffff" opacity="0.25"/>
+                                    <rect x="13" y="92" width="34" height="5" rx="2" fill="#991b1b"/>
+                                </svg>
+                            </div>
+                            <div class="font-racing text-xs sm:text-sm text-white">Спорткар</div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">Баланс</div>
+                        </div>
+
+                        <!-- Карточка 2: Дрифт-кар -->
+                        <div class="car-card glass-panel rounded-2xl p-3 sm:p-4 cursor-pointer flex flex-col items-center" data-car="1">
+                            <div class="w-12 h-20 mb-2 flex items-center justify-center">
+                                <!-- Иконка Дрифт-кара -->
+                                <svg viewBox="0 0 60 110" class="w-full h-full drop-shadow-lg">
+                                    <rect x="5" y="18" width="9" height="20" rx="3" fill="#111"/>
+                                    <rect x="46" y="18" width="9" height="20" rx="3" fill="#111"/>
+                                    <rect x="5" y="72" width="9" height="22" rx="3" fill="#111"/>
+                                    <rect x="46" y="72" width="9" height="22" rx="3" fill="#111"/>
+                                    <path d="M11,16 C11,7 49,7 49,16 L51,88 C51,98 9,98 9,88 Z" fill="#06b6d4"/>
+                                    <path d="M16,30 L44,30 L41,47 L19,47 Z" fill="#0f172a"/>
+                                    <path d="M18,75 L42,75 L44,62 L16,62 Z" fill="#0f172a"/>
+                                    <rect x="10" y="90" width="40" height="6" rx="2" fill="#0f172a"/>
+                                    <rect x="20" y="8" width="4" height="84" fill="#facc15"/>
+                                    <rect x="36" y="8" width="4" height="84" fill="#facc15"/>
+                                </svg>
+                            </div>
+                            <div class="font-racing text-xs sm:text-sm text-white">Дрифт-кар</div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">Манёвр</div>
+                        </div>
+
+                        <!-- Карточка 3: Маслкар -->
+                        <div class="car-card glass-panel rounded-2xl p-3 sm:p-4 cursor-pointer flex flex-col items-center" data-car="2">
+                            <div class="w-12 h-20 mb-2 flex items-center justify-center">
+                                <!-- Иконка Маслкара -->
+                                <svg viewBox="0 0 60 110" class="w-full h-full drop-shadow-lg">
+                                    <rect x="5" y="18" width="9" height="22" rx="3" fill="#111"/>
+                                    <rect x="46" y="18" width="9" height="22" rx="3" fill="#111"/>
+                                    <rect x="4" y="70" width="10" height="24" rx="3" fill="#111"/>
+                                    <rect x="46" y="70" width="10" height="24" rx="3" fill="#111"/>
+                                    <rect x="10" y="10" width="40" height="86" rx="8" fill="#f59e0b"/>
+                                    <rect x="23" y="20" width="14" height="14" rx="2" fill="#1f2937"/>
+                                    <path d="M16,38 L44,38 L42,52 L18,52 Z" fill="#0f172a"/>
+                                    <path d="M18,76 L42,76 L43,66 L17,66 Z" fill="#0f172a"/>
+                                    <rect x="19" y="10" width="5" height="86" fill="#111827" opacity="0.85"/>
+                                    <rect x="36" y="10" width="5" height="86" fill="#111827" opacity="0.85"/>
+                                </svg>
+                            </div>
+                            <div class="font-racing text-xs sm:text-sm text-white">Маслкар</div>
+                            <div class="text-[10px] text-slate-400 mt-0.5">Нитро+</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Рекорд и подсказка по управлению -->
+                <div class="mt-5 flex flex-wrap justify-center gap-3 text-xs text-slate-300">
+                    <span class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">⬅ ➡ или A / D — руль</span>
+                    <span class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">⬆ / W / Пробел — нитро</span>
+                    <span class="px-3 py-1.5 rounded-xl bg-white/5 border border-white/10">P — пауза</span>
+                </div>
+
+                <!-- Кнопка старта -->
+                <button id="startBtn" class="btn-glow mt-6 w-full sm:w-auto px-12 py-4 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-racing text-xl tracking-wider cursor-pointer">
+                    ПОЕХАЛИ!
+                </button>
+
+                <div class="mt-3 text-xs text-slate-400">
+                    Лучший рекорд: <span id="bestScoreMenu" class="text-emerald-400 font-bold">0</span> очков
+                </div>
+            </div>
+        </div>
+
+        <!-- ЭКРАН ПАУЗЫ -->
+        <div id="pauseScreen" class="hidden absolute inset-0 flex items-center justify-center p-4 z-30 bg-slate-950/60 backdrop-blur-sm">
+            <div class="glass-panel rounded-3xl p-8 max-w-sm w-full text-center">
+                <h2 class="font-racing text-3xl text-white mb-2">ПАУЗА</h2>
+                <p class="text-slate-400 text-sm mb-6">Нажмите P или кнопку ниже, чтобы вернуться на трассу.</p>
+                <div class="flex flex-col gap-3">
+                    <button id="resumeBtn" class="btn-glow w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 font-racing text-lg cursor-pointer">
+                        ПРОДОЛЖИТЬ
+                    </button>
+                    <button id="restartFromPauseBtn" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 transition font-bold text-sm cursor-pointer">
+                        НАЧАТЬ ЗАНОВО
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ЭКРАН ОКОНЧАНИЯ ИГРЫ (GAME OVER) -->
+        <div id="gameOverScreen" class="hidden absolute inset-0 flex items-center justify-center p-4 z-30 bg-slate-950/75 backdrop-blur-md">
+            <div class="glass-panel rounded-3xl p-7 sm:p-8 max-w-md w-full text-center">
+                <div class="inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-bold uppercase tracking-widest mb-2">
+                    Авария!
+                </div>
+                <h2 class="font-racing text-3xl sm:text-4xl text-white">ФИНИШ</h2>
+
+                <!-- Бейдж нового рекорда -->
+                <div id="newRecordBadge" class="hidden mt-2 inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-xs font-bold uppercase animate-pulse">
+                    ★ Новый рекорд! ★
+                </div>
+
+                <!-- Статистика заезда -->
+                <div class="grid grid-cols-2 gap-3 my-6">
+                    <div class="bg-white/5 rounded-2xl p-3 border border-white/10">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Очки</div>
+                        <div id="finalScore" class="font-racing text-2xl text-white mt-0.5">0</div>
+                    </div>
+                    <div class="bg-white/5 rounded-2xl p-3 border border-white/10">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Рекорд</div>
+                        <div id="finalBest" class="font-racing text-2xl text-emerald-400 mt-0.5">0</div>
+                    </div>
+                    <div class="bg-white/5 rounded-2xl p-3 border border-white/10">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Дистанция</div>
+                        <div id="finalDistance" class="font-racing text-xl text-orange-300 mt-0.5">0 м</div>
+                    </div>
+                    <div class="bg-white/5 rounded-2xl p-3 border border-white/10">
+                        <div class="text-[11px] uppercase text-slate-400 font-bold">Монеты</div>
+                        <div id="finalCoins" class="font-racing text-xl text-amber-400 mt-0.5">0</div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-3">
+                    <button id="restartBtn" class="btn-glow w-full py-4 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 font-racing text-xl cursor-pointer">
+                        ИГРАТЬ СНОВА
+                    </button>
+                    <button id="menuBtn" class="w-full py-3 rounded-2xl bg-white/10 hover:bg-white/20 transition font-bold text-sm cursor-pointer">
+                        ВЫБРАТЬ МАШИНУ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================
+         *  НЕОНОВЫЙ ДРАЙВ — АРКАДНЫЕ ГОНКИ (HTML5 Canvas)
+         *  Вся логика, графика, физика и синтез звука в одном файле
+         * ========================================================= */
+
+        // Получаем элементы DOM
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const hud = document.getElementById('hud');
+        const touchControls = document.getElementById('touchControls');
+        const startScreen = document.getElementById('startScreen');
+        const pauseScreen = document.getElementById('pauseScreen');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const coinsDisplay = document.getElementById('coinsDisplay');
+        const bestScoreHud = document.getElementById('bestScoreHud');
+        const bestScoreMenu = document.getElementById('bestScoreMenu');
+        const speedDisplay = document.getElementById('speedDisplay');
+        const distanceDisplay = document.getElementById('distanceDisplay');
+        const nitroBar = document.getElementById('nitroBar');
+        const nitroPercent = document.getElementById('nitroPercent');
+        const envIcon = document.getElementById('envIcon');
+        const envName = document.getElementById('envName');
+
+        const finalScore = document.getElementById('finalScore');
+        const finalBest = document.getElementById('finalBest');
+        const finalDistance = document.getElementById('finalDistance');
+        const finalCoins = document.getElementById('finalCoins');
+        const newRecordBadge = document.getElementById('newRecordBadge');
+
+        const muteBtn = document.getElementById('muteBtn');
+        const pauseBtn = document.getElementById('pauseBtn');
+
+        // =========================================================
+        //  ЗВУКОВОЙ ДВИЖОК (Web Audio API — без внешних файлов)
+        // =========================================================
+        const SoundEngine = {
+            ctx: null,
+            muted: false,
+            engineOsc: null,
+            engineGain: null,
+            isRunning: false,
+
+            init() {
+                if (this.ctx) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                this.ctx = new AudioCtx();
+            },
+
+            resume() {
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+
+            startEngine() {
+                if (!this.ctx || this.isRunning) return;
+                try {
+                    this.engineOsc = this.ctx.createOscillator();
+                    this.engineGain = this.ctx.createGain();
+                    const filter = this.ctx.createBiquadFilter();
+
+                    this.engineOsc.type = 'sawtooth';
+                    this.engineOsc.frequency.value = 55;
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 260;
+
+                    this.engineGain.gain.value = this.muted ? 0 : 0.05;
+
+                    this.engineOsc.connect(filter);
+                    filter.connect(this.engineGain);
+                    this.engineGain.connect(this.ctx.destination);
+
+                    this.engineOsc.start();
+                    this.isRunning = true;
+                } catch (e) {}
+            },
+
+            updateEngine(speedRatio, isNitro) {
+                if (!this.ctx || !this.isRunning || !this.engineOsc || !this.engineGain) return;
+                const now = this.ctx.currentTime;
+                const targetFreq = 50 + speedRatio * 120 + (isNitro ? 45 : 0);
+                this.engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.08);
+                const targetVol = this.muted ? 0 : (isNitro ? 0.08 : 0.045);
+                this.engineGain.gain.setTargetAtTime(targetVol, now, 0.1);
+            },
+
+            stopEngine() {
+                if (this.engineOsc) {
+                    try {
+                        this.engineOsc.stop();
+                        this.engineOsc.disconnect();
+                    } catch (e) {}
+                    this.engineOsc = null;
+                }
+                this.isRunning = false;
+            },
+
+            playCoin() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, now);
+                osc.frequency.exponentialRampToValueAtTime(1480, now + 0.09);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.19);
+            },
+
+            playNitroPickup() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(320, now);
+                osc.frequency.exponentialRampToValueAtTime(980, now + 0.2);
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.26);
+            },
+
+            playCrash() {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                // Белый шум для удара
+                const bufferSize = this.ctx.sampleRate * 0.45;
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+                }
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(900, now);
+                filter.frequency.exponentialRampToValueAtTime(120, now + 0.4);
+
+                const gain = this.ctx.createGain();
+                gain.gain.setValueAtTime(0.35, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.ctx.destination);
+                noise.start(now);
+            },
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.engineGain && this.ctx) {
+                    this.engineGain.gain.setTargetAtTime(this.muted ? 0 : 0.05, this.ctx.currentTime, 0.05);
+                }
+                return this.muted;
+            }
+        };
+
+        // =========================================================
+        //  КОНФИГУРАЦИЯ МАШИН И ОКРУЖЕНИЯ
+        // =========================================================
+        const CARS = [
+            {
+                id: 0,
+                name: 'Спорткар',
+                bodyColor: '#ef4444',
+                accentColor: '#991b1b',
+                stripeColor: 'rgba(255,255,255,0.28)',
+                handling: 1.05,
+                maxSpeedBonus: 1.0,
+                nitroDrain: 0.32,
+                style: 'sport'
+            },
+            {
+                id: 1,
+                name: 'Дрифт-кар',
+                bodyColor: '#06b6d4',
+                accentColor: '#0f172a',
+                stripeColor: '#facc15',
+                handling: 1.32,
+                maxSpeedBonus: 0.96,
+                nitroDrain: 0.30,
+                style: 'drift'
+            },
+            {
+                id: 2,
+                name: 'Маслкар',
+                bodyColor: '#f59e0b',
+                accentColor: '#1f2937',
+                stripeColor: '#111827',
+                handling: 0.92,
+                maxSpeedBonus: 1.08,
+                nitroDrain: 0.22,
+                style: 'muscle'
+            }
+        ];
+
+        // Времена суток / локации, которые сменяются по мере прохождения
+        const ENVIRONMENTS = [
+            {
+                name: 'Закат',
+                icon: '🌅',
+                grassLeft: '#1e293b',
+                grassRight: '#1a2436',
+                shoulderA: '#ef4444',
+                shoulderB: '#f8fafc',
+                road: '#27303f',
+                line: '#fbbf24',
+                ambientOverlay: 'rgba(249, 115, 22, 0.08)',
+                lightsOn: false
+            },
+            {
+                name: 'Ночь',
+                icon: '🌙',
+                grassLeft: '#090f1d',
+                grassRight: '#0b1222',
+                shoulderA: '#38bdf8',
+                shoulderB: '#1e293b',
+                road: '#141a26',
+                line: '#38bdf8',
+                ambientOverlay: 'rgba(15, 23, 42, 0.22)',
+                lightsOn: true
+            },
+            {
+                name: 'Рассвет',
+                icon: '🌤️',
+                grassLeft: '#14532d',
+                grassRight: '#166534',
+                shoulderA: '#f97316',
+                shoulderB: '#f1f5f9',
+                road: '#334155',
+                line: '#f8fafc',
+                ambientOverlay: 'rgba(253, 186, 116, 0.07)',
+                lightsOn: false
+            }
+        ];
+
+        // Цвета трафика
+        const TRAFFIC_COLORS = ['#64748b', '#3b82f6', '#10b981', '#a855f7', '#e11d48', '#e2e8f0', '#eab308'];
+
+        // =========================================================
+        //  ПЕРЕМЕННЫЕ СОСТОЯНИЯ ИГРЫ
+        // =========================================================
+        let selectedCarIndex = 0;
+        let gameState = 'menu'; // 'menu', 'playing', 'paused', 'gameover'
+
+        let bestScore = 0;
+        try {
+            bestScore = parseInt(localStorage.getItem('neon_drive_best') || '0', 10);
+        } catch (e) {
+            bestScore = 0;
+        }
+        bestScoreMenu.textContent = bestScore;
+        bestScoreHud.textContent = bestScore;
+
+        // Размеры экрана и дороги
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let roadWidth = 0;
+        let roadX = 0;
+        let laneCount = 4;
+        let laneWidth = 0;
+
+        // Игрок
+        const player = {
+            x: 0,
+            y: 0,
+            w: 46,
+            h: 88,
+            vx: 0,
+            tilt: 0,
+            speed: 0,         // в пикселях/кадр (масштабировано)
+            kmh: 0,
+            nitro: 100,       // 0..100
+            isNitro: false
+        };
+
+        // Игровые сущности
+        let traffic = [];
+        let collectibles = []; // монеты и канистры нитро
+        let props = [];        // деревья / фонари на обочине
+        let particles = [];    // искры, дым, огонь нитро
+        let speedLines = [];   // линии скорости при нитро
+
+        // Счетчики
+        let score = 0;
+        let distance = 0;
+        let coins = 0;
+        let roadOffset = 0;
+        let shakeTimer = 0;
+        let currentEnvIndex = 0;
+        let lastTime = 0;
+        let trafficSpawnTimer = 0;
+        let collectibleSpawnTimer = 0;
+        let animationId = null;
+
+        // Ввод (клавиатура + сенсор)
+        const keys = {
+            left: false,
+            right: false,
+            nitro: false
+        };
+
+        // =========================================================
+        //  АДАПТИВНЫЙ РАЗМЕР ХОЛСТА
+        // =========================================================
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // Дорога адаптируется под ширину экрана
+            roadWidth = Math.min(Math.max(width * 0.62, 300), 540);
+            roadX = (width - roadWidth) / 2;
+            laneWidth = roadWidth / laneCount;
+
+            // Размер машины пропорционален полосе
+            player.w = Math.min(Math.max(laneWidth * 0.56, 38), 52);
+            player.h = player.w * 1.9;
+            player.y = height - player.h - (width < 640 ? 115 : 42);
+
+            if (gameState === 'menu' || player.x === 0) {
+                player.x = width / 2 - player.w / 2;
+            } else {
+                // Не даем машине выехать за пределы дороги после ресайза
+                player.x = Math.max(roadX + 6, Math.min(roadX + roadWidth - player.w - 6, player.x));
+            }
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Определяем, нужно ли показать тач-кнопки
+        function updateTouchVisibility() {
+            const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 || width < 768;
+            if (gameState === 'playing' && isTouch) {
+                touchControls.classList.remove('hidden');
+            } else {
+                touchControls.classList.add('hidden');
+            }
+        }
+
+        // =========================================================
+        //  ГЕНЕРАЦИЯ ОБЪЕКТОВ ОБОЧИНЫ (ДЕРЕВЬЯ, ФОНАРИ)
+        // =========================================================
+        function initProps() {
+            props = [];
+            for (let y = -100; y < height + 100; y += 110) {
+                spawnPropRow(y);
+            }
+        }
+
+        function spawnPropRow(yPos) {
+            // Левая и правая обочины
+            const leftSpace = roadX;
+            const rightStart = roadX + roadWidth;
+
+            if (leftSpace > 36) {
+                props.push({
+                    side: 'left',
+                    x: Math.random() * Math.max(10, leftSpace - 65) + 22,
+                    y: yPos + Math.random() * 25,
+                    type: Math.random() > 0.3 ? 'tree' : 'lamp',
+                    scale: 0.75 + Math.random() * 0.45
+                });
+            }
+            if (width - rightStart > 36) {
+                props.push({
+                    side: 'right',
+                    x: rightStart + 35 + Math.random() * Math.max(10, (width - rightStart) - 65),
+                    y: yPos + Math.random() * 25,
+                    type: Math.random() > 0.3 ? 'tree' : 'lamp',
+                    scale: 0.75 + Math.random() * 0.45
+                });
+            }
+        }
+
+        // =========================================================
+        //  СБРОС И СТАРТ ИГРЫ
+        // =========================================================
+        function startGame() {
+            SoundEngine.init();
+            SoundEngine.resume();
+            SoundEngine.startEngine();
+
+            gameState = 'playing';
+            score = 0;
+            distance = 0;
+            coins = 0;
+            roadOffset = 0;
+            shakeTimer = 0;
+            currentEnvIndex = 0;
+            trafficSpawnTimer = 0.8;
+            collectibleSpawnTimer = 1.2;
+
+            traffic = [];
+            collectibles = [];
+            particles = [];
+            speedLines = [];
+
+            const car = CARS[selectedCarIndex];
+            player.x = width / 2 - player.w / 2;
+            player.vx = 0;
+            player.tilt = 0;
+            player.speed = 6.5 * car.maxSpeedBonus;
+            player.nitro = 100;
+            player.isNitro = false;
+
+            initProps();
+            updateEnvUI();
+
+            startScreen.classList.add('hidden');
+            pauseScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            hud.classList.remove('hidden');
+            updateTouchVisibility();
+
+            lastTime = performance.now();
+            if (!animationId) {
+                animationId = requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function togglePause() {
+            if (gameState === 'playing') {
+                gameState = 'paused';
+                pauseScreen.classList.remove('hidden');
+                touchControls.classList.add('hidden');
+                SoundEngine.updateEngine(0, false);
+            } else if (gameState === 'paused') {
+                gameState = 'playing';
+                pauseScreen.classList.add('hidden');
+                updateTouchVisibility();
+                lastTime = performance.now();
+            }
+        }
+
+        function triggerGameOver() {
+            gameState = 'gameover';
+            shakeTimer = 0.45;
+            SoundEngine.playCrash();
+            SoundEngine.stopEngine();
+
+            // Взрыв искр в точке столкновения
+            for (let i = 0; i < 36; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const spd = 2 + Math.random() * 7;
+                particles.push({
+                    x: player.x + player.w / 2,
+                    y: player.y + player.h / 2,
+                    vx: Math.cos(angle) * spd,
+                    vy: Math.sin(angle) * spd,
+                    life: 0.6 + Math.random() * 0.5,
+                    maxLife: 1.0,
+                    size: 3 + Math.random() * 6,
+                    color: i % 2 === 0 ? '#f97316' : (i % 3 === 0 ? '#fde047' : '#ef4444')
+                });
+            }
+
+            const finalScoreVal = Math.floor(score);
+            const isNewRecord = finalScoreVal > bestScore;
+            if (isNewRecord) {
+                bestScore = finalScoreVal;
+                try {
+                    localStorage.setItem('neon_drive_best', String(bestScore));
+                } catch (e) {}
+                newRecordBadge.classList.remove('hidden');
+            } else {
+                newRecordBadge.classList.add('hidden');
+            }
+
+            bestScoreMenu.textContent = bestScore;
+            bestScoreHud.textContent = bestScore;
+
+            finalScore.textContent = finalScoreVal;
+            finalBest.textContent = bestScore;
+            finalDistance.textContent = Math.floor(distance) + ' м';
+            finalCoins.textContent = coins;
+
+            touchControls.classList.add('hidden');
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function updateEnvUI() {
+            const env = ENVIRONMENTS[currentEnvIndex];
+            envIcon.textContent = env.icon;
+            envName.textContent = env.name;
+        }
+
+        // =========================================================
+        //  СПАВН ТРАФИКА И БОНУСОВ
+        // =========================================================
+        function spawnTraffic() {
+            // Выбираем случайную полосу без наложения
+            const lane = Math.floor(Math.random() * laneCount);
+            const carW = player.w * (0.94 + Math.random() * 0.14);
+            const carH = carW * (1.85 + Math.random() * 0.25);
+            const x = roadX + lane * laneWidth + (laneWidth - carW) / 2;
+            const y = -carH - 30;
+
+            // Проверяем, не слишком ли близко к другой машине в этой же полосе
+            for (const t of traffic) {
+                if (Math.abs(t.x - x) < laneWidth * 0.6 && t.y < 160) {
+                    return;
+                }
+            }
+
+            const color = TRAFFIC_COLORS[Math.floor(Math.random() * TRAFFIC_COLORS.length)];
+            const relSpeed = 2.6 + Math.random() * 2.2;
+
+            traffic.push({
+                x, y, w: carW, h: carH,
+                color,
+                speed: relSpeed,
+                passed: false
+            });
+        }
+
+        function spawnCollectible() {
+            const lane = Math.floor(Math.random() * laneCount);
+            const x = roadX + lane * laneWidth + laneWidth / 2;
+            const y = -40;
+
+            // 20% шанс спавна канистры нитро, 80% — монеты
+            const isNitroCan = Math.random() < 0.22;
+
+            // Не ставим прямо поверх трафика
+            for (const t of traffic) {
+                if (Math.abs(t.x + t.w / 2 - x) < laneWidth * 0.5 && Math.abs(t.y - y) < 110) {
+                    return;
+                }
+            }
+
+            collectibles.push({
+                x, y,
+                radius: isNitroCan ? 15 : 13,
+                type: isNitroCan ? 'nitro' : 'coin',
+                pulse: Math.random() * Math.PI * 2
+            });
+        }
+
+        // =========================================================
+        //  ОБНОВЛЕНИЕ ИГРОВОЙ ЛОГИКИ
+        // =========================================================
+        function update(dt) {
+            const car = CARS[selectedCarIndex];
+            const difficulty = 1 + Math.min(distance / 2800, 1.35);
+
+            // Управление нитро
+            player.isNitro = keys.nitro && player.nitro > 2;
+            if (player.isNitro) {
+                player.nitro = Math.max(0, player.nitro - car.nitroDrain * 60 * dt);
+                nitroBar.classList.add('nitro-active');
+            } else {
+                player.nitro = Math.min(100, player.nitro + 6.5 * dt);
+                nitroBar.classList.remove('nitro-active');
+            }
+
+            // Расчет скорости
+            const baseTarget = (6.8 * difficulty) * car.maxSpeedBonus;
+            const targetSpeed = player.isNitro ? baseTarget * 1.62 : baseTarget;
+            player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 6);
+            player.kmh = Math.floor(player.speed * 19.5);
+
+            // Плавный гул двигателя
+            SoundEngine.updateEngine(Math.min(player.speed / 16, 1.2), player.isNitro);
+
+            // Горизонтальное управление (плавное ускорение и наклон кузова)
+            const steerPower = 380 * car.handling;
+            let steerInput = 0;
+            if (keys.left) steerInput -= 1;
+            if (keys.right) steerInput += 1;
+
+            const targetVx = steerInput * steerPower;
+            player.vx += (targetVx - player.vx) * Math.min(1, dt * 14);
+            player.x += player.vx * dt;
+
+            // Ограничиваем машину в пределах асфальта
+            const minX = roadX + 5;
+            const maxX = roadX + roadWidth - player.w - 5;
+            if (player.x < minX) {
+                player.x = minX;
+                player.vx = 0;
+            } else if (player.x > maxX) {
+                player.x = maxX;
+                player.vx = 0;
+            }
+
+            // Наклон машины при повороте
+            const targetTilt = (player.vx / steerPower) * 0.14;
+            player.tilt += (targetTilt - player.tilt) * Math.min(1, dt * 15);
+
+            // Сдвиг дороги и счетчики
+            const moveStep = player.speed * 60 * dt;
+            roadOffset = (roadOffset + moveStep) % 120;
+            distance += moveStep * 0.14;
+            score += (player.isNitro ? 2.4 : 1.0) * moveStep * 0.08;
+
+            // Смена времени суток каждые 650 м
+            const newEnvIdx = Math.floor(distance / 650) % ENVIRONMENTS.length;
+            if (newEnvIdx !== currentEnvIndex) {
+                currentEnvIndex = newEnvIdx;
+                updateEnvUI();
+            }
+
+            // Спавн объектов
+            trafficSpawnTimer -= dt;
+            if (trafficSpawnTimer <= 0) {
+                spawnTraffic();
+                const interval = Math.max(0.42, 1.25 / difficulty);
+                trafficSpawnTimer = interval * (0.75 + Math.random() * 0.5);
+            }
+
+            collectibleSpawnTimer -= dt;
+            if (collectibleSpawnTimer <= 0) {
+                spawnCollectible();
+                collectibleSpawnTimer = 0.9 + Math.random() * 0.9;
+            }
+
+            // Обновление обочины
+            for (let i = props.length - 1; i >= 0; i--) {
+                props[i].y += moveStep;
+                if (props[i].y > height + 80) {
+                    props.splice(i, 1);
+                }
+            }
+            if (props.length < 18) {
+                spawnPropRow(-80);
+            }
+
+            // Обновление трафика и проверка столкновений
+            for (let i = traffic.length - 1; i >= 0; i--) {
+                const t = traffic[i];
+                t.y += (player.speed - t.speed) * 60 * dt;
+
+                // Небольшой запас (хитбокс чуть мягче визуала для приятной аркады)
+                const pad = 6;
+                const hit =
+                    player.x + pad < t.x + t.w - pad &&
+                    player.x + player.w - pad > t.x + pad &&
+                    player.y + pad < t.y + t.h - pad &&
+                    player.y + player.h - pad > t.y + pad;
+
+                if (hit) {
+                    triggerGameOver();
+                    return;
+                }
+
+                // Бонус за близкий обгон
+                if (!t.passed && t.y > player.y + player.h) {
+                    t.passed = true;
+                    score += 25;
+                }
+
+                if (t.y > height + 160 || t.y < -400) {
+                    traffic.splice(i, 1);
+                }
+            }
+
+            // Обновление монет и канистр нитро
+            for (let i = collectibles.length - 1; i >= 0; i--) {
+                const c = collectibles[i];
+                c.y += moveStep * 0.92;
+                c.pulse += dt * 6;
+
+                const dx = (player.x + player.w / 2) - c.x;
+                const dy = (player.y + player.h / 2) - c.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist < player.w * 0.65 + c.radius) {
+                    if (c.type === 'coin') {
+                        coins += 1;
+                        score += 50;
+                        SoundEngine.playCoin();
+                        for (let p = 0; p < 8; p++) {
+                            particles.push({
+                                x: c.x, y: c.y,
+                                vx: (Math.random() - 0.5) * 4,
+                                vy: (Math.random() - 0.5) * 4,
+                                life: 0.35, maxLife: 0.35,
+                                size: 3 + Math.random() * 3,
+                                color: '#fbbf24'
+                            });
+                        }
+                    } else {
+                        player.nitro = Math.min(100, player.nitro + 35);
+                        score += 40;
+                        SoundEngine.playNitroPickup();
+                        for (let p = 0; p < 10; p++) {
+                            particles.push({
+                                x: c.x, y: c.y,
+                                vx: (Math.random() - 0.5) * 5,
+                                vy: (Math.random() - 0.5) * 5,
+                                life: 0.4, maxLife: 0.4,
+                                size: 3 + Math.random() * 4,
+                                color: '#38bdf8'
+                            });
+                        }
+                    }
+                    collectibles.splice(i, 1);
+                    continue;
+                }
+
+                if (c.y > height + 50) {
+                    collectibles.splice(i, 1);
+                }
+            }
+
+            // Пламя из выхлопной трубы во время нитро
+            if (player.isNitro) {
+                for (let f = 0; f < 2; f++) {
+                    particles.push({
+                        x: player.x + (f === 0 ? player.w * 0.3 : player.w * 0.7),
+                        y: player.y + player.h - 2,
+                        vx: (Math.random() - 0.5) * 1.4,
+                        vy: 3 + Math.random() * 4,
+                        life: 0.22, maxLife: 0.22,
+                        size: 5 + Math.random() * 5,
+                        color: Math.random() > 0.4 ? '#38bdf8' : '#e0f2fe'
+                    });
+                }
+                // Линии скорости по краям экрана
+                if (Math.random() < 0.65) {
+                    speedLines.push({
+                        x: Math.random() * width,
+                        y: -60,
+                        len: 40 + Math.random() * 80,
+                        spd: 18 + Math.random() * 14
+                    });
+                }
+            }
+
+            // Обновление частиц
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Обновление линий скорости
+            for (let i = speedLines.length - 1; i >= 0; i--) {
+                speedLines[i].y += speedLines[i].spd;
+                if (speedLines[i].y > height + 100) speedLines.splice(i, 1);
+            }
+
+            // Обновление HUD
+            scoreDisplay.textContent = Math.floor(score);
+            coinsDisplay.textContent = coins;
+            speedDisplay.textContent = player.kmh;
+            distanceDisplay.textContent = Math.floor(distance) + ' м';
+            const nPct = Math.round(player.nitro);
+            nitroBar.style.width = nPct + '%';
+            nitroPercent.textContent = nPct + '%';
+            if (score > bestScore) {
+                bestScoreHud.textContent = Math.floor(score);
+            }
+        }
+
+        // =========================================================
+        //  ОТРИСОВКА (CANVAS)
+        // =========================================================
+        function drawCar(x, y, w, h, color, accent, stripe, lightsOn, isPlayer = false, tilt = 0) {
+            ctx.save();
+            ctx.translate(x + w / 2, y + h / 2);
+            if (tilt) ctx.rotate(tilt);
+
+            const hw = w / 2;
+            const hh = h / 2;
+
+            // Мягкая тень под машиной
+            ctx.fillStyle = 'rgba(0,0,0,0.42)';
+            ctx.beginPath();
+            ctx.roundRect(-hw + 3, -hh + 6, w, h, 10);
+            ctx.fill();
+
+            // Колеса
+            ctx.fillStyle = '#0f172a';
+            const wheelW = 6;
+            const wheelH = h * 0.22;
+            ctx.fillRect(-hw - 2, -hh + h * 0.14, wheelW, wheelH);
+            ctx.fillRect(hw - 4, -hh + h * 0.14, wheelW, wheelH);
+            ctx.fillRect(-hw - 2, hh - h * 0.34, wheelW, wheelH);
+            ctx.fillRect(hw - 4, hh - h * 0.34, wheelW, wheelH);
+
+            // Свет фар (особенно ярко ночью)
+            if (lightsOn || isPlayer) {
+                const beamGrad = ctx.createLinearGradient(0, -hh, 0, -hh - (lightsOn ? 110 : 45));
+                beamGrad.addColorStop(0, lightsOn ? 'rgba(254, 240, 138, 0.48)' : 'rgba(254, 240, 138, 0.16)');
+                beamGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+                ctx.fillStyle = beamGrad;
+                ctx.beginPath();
+                ctx.moveTo(-hw + 6, -hh);
+                ctx.lineTo(-hw - 18, -hh - (lightsOn ? 110 : 45));
+                ctx.lineTo(hw + 18, -hh - (lightsOn ? 110 : 45));
+                ctx.lineTo(hw - 6, -hh);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Кузов
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.roundRect(-hw, -hh, w, h, 11);
+            ctx.fill();
+
+            // Полосы на кузове
+            if (stripe) {
+                ctx.fillStyle = stripe;
+                ctx.fillRect(-w * 0.1, -hh + 2, w * 0.2, h - 4);
+            }
+
+            // Лобовое стекло
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.roundRect(-hw + 5, -hh + h * 0.24, w - 10, h * 0.2, 5);
+            ctx.fill();
+
+            // Заднее стекло
+            ctx.beginPath();
+            ctx.roundRect(-hw + 6, hh - h * 0.34, w - 12, h * 0.14, 4);
+            ctx.fill();
+
+            // Крыша с легким бликом
+            ctx.fillStyle = 'rgba(255,255,255,0.16)';
+            ctx.beginPath();
+            ctx.roundRect(-hw + 7, -hh + h * 0.44, w - 14, h * 0.22, 4);
+            ctx.fill();
+
+            // Спойлер для машины игрока
+            if (isPlayer) {
+                ctx.fillStyle = accent;
+                ctx.beginPath();
+                ctx.roundRect(-hw + 2, hh - 9, w - 4, 6, 2);
+                ctx.fill();
+            }
+
+            // Передние фары
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(-hw + 5, -hh + 1, 8, 4);
+            ctx.fillRect(hw - 13, -hh + 1, 8, 4);
+
+            // Задние стоп-огни
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(-hw + 5, hh - 4, 9, 3);
+            ctx.fillRect(hw - 14, hh - 4, 9, 3);
+
+            ctx.restore();
+        }
+
+        function draw() {
+            const env = ENVIRONMENTS[currentEnvIndex];
+
+            ctx.save();
+            // Тряска камеры при аварии
+            if (shakeTimer > 0) {
+                const mag = shakeTimer * 18;
+                ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+            }
+
+            // 1. Фон (обочины)
+            ctx.fillStyle = env.grassLeft;
+            ctx.fillRect(0, 0, width / 2, height);
+            ctx.fillStyle = env.grassRight;
+            ctx.fillRect(width / 2, 0, width / 2, height);
+
+            // 2. Асфальт
+            ctx.fillStyle = env.road;
+            ctx.fillRect(roadX, 0, roadWidth, height);
+
+            // 3. Полосатые бордюры по краям дороги
+            const curbW = 10;
+            const stripeH = 40;
+            const startY = (roadOffset % (stripeH * 2)) - stripeH * 2;
+            for (let y = startY; y < height + stripeH; y += stripeH) {
+                const isA = Math.floor((y - startY) / stripeH) % 2 === 0;
+                ctx.fillStyle = isA ? env.shoulderA : env.shoulderB;
+                ctx.fillRect(roadX - curbW, y, curbW, stripeH);
+                ctx.fillRect(roadX + roadWidth, y, curbW, stripeH);
+            }
+
+            // 4. Разметка полос
+            ctx.fillStyle = env.line;
+            const dashH = 48;
+            const dashGap = 72;
+            const dashStart = (roadOffset % (dashH + dashGap)) - (dashH + dashGap);
+            for (let l = 1; l < laneCount; l++) {
+                const lx = roadX + l * laneWidth - 2.5;
+                for (let y = dashStart; y < height + dashH; y += dashH + dashGap) {
+                    ctx.fillRect(lx, y, 5, dashH);
+                }
+            }
+
+            // 5. Объекты на обочине (деревья / фонари)
+            for (const p of props) {
+                if (p.type === 'tree') {
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.scale(p.scale, p.scale);
+                    // Тень
+                    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+                    ctx.beginPath();
+                    ctx.arc(5, 6, 22, 0, Math.PI * 2);
+                    ctx.fill();
+                    // Крона
+                    ctx.fillStyle = env.lightsOn ? '#064e3b' : '#15803d';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = env.lightsOn ? '#047857' : '#22c55e';
+                    ctx.beginPath();
+                    ctx.arc(-5, -5, 13, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                } else {
+                    // Фонарный столб
+                    ctx.fillStyle = '#475569';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    if (env.lightsOn) {
+                        const lg = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 48);
+                        lg.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
+                        lg.addColorStop(1, 'rgba(253, 224, 71, 0)');
+                        ctx.fillStyle = lg;
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, 48, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // 6. Монеты и канистры нитро
+            for (const c of collectibles) {
+                const scale = 1 + Math.sin(c.pulse) * 0.1;
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.scale(scale, scale);
+
+                if (c.type === 'coin') {
+                    ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, c.radius + 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#fbbf24';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#fef08a';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#92400e';
+                    ctx.font = 'bold 13px Montserrat';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('₽', 0, 1);
+                } else {
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.3)';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, c.radius + 6, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#0ea5e9';
+                    ctx.beginPath();
+                    ctx.roundRect(-10, -13, 20, 26, 5);
+                    ctx.fill();
+                    ctx.strokeStyle = '#e0f2fe';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 14px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText('⚡', 0, 1);
+                }
+                ctx.restore();
+            }
+
+            // 7. Трафик
+            for (const t of traffic) {
+                drawCar(t.x, t.y, t.w, t.h, t.color, '#0f172a', null, env.lightsOn, false, 0);
+            }
+
+            // 8. Машина игрока
+            const car = CARS[selectedCarIndex];
+            if (gameState !== 'menu') {
+                drawCar(player.x, player.y, player.w, player.h, car.bodyColor, car.accentColor, car.stripeColor, env.lightsOn, true, player.tilt);
+            } else {
+                // Красивый фоновый показ машины в меню
+                drawCar(width / 2 - player.w / 2, height * 0.72, player.w, player.h, car.bodyColor, car.accentColor, car.stripeColor, true, true, 0);
+            }
+
+            // 9. Частицы (искры, огонь нитро)
+            for (const p of particles) {
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            // 10. Линии скорости при нитро
+            if (player.isNitro && gameState === 'playing') {
+                ctx.strokeStyle = 'rgba(224, 242, 254, 0.35)';
+                ctx.lineWidth = 2;
+                for (const l of speedLines) {
+                    ctx.beginPath();
+                    ctx.moveTo(l.x, l.y);
+                    ctx.lineTo(l.x, l.y + l.len);
+                    ctx.stroke();
+                }
+            }
+
+            // 11. Легкий атмосферный фильтр времени суток
+            ctx.fillStyle = env.ambientOverlay;
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.restore();
+        }
+
+        // =========================================================
+        //  ГЛАВНЫЙ ЦИКЛ ИГРЫ
+        // =========================================================
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+            lastTime = timestamp;
+
+            if (shakeTimer > 0) {
+                shakeTimer = Math.max(0, shakeTimer - dt);
+            }
+
+            if (gameState === 'playing') {
+                update(dt);
+            } else if (gameState === 'menu') {
+                // Плавное движение дороги на фоне меню
+                roadOffset = (roadOffset + 220 * dt) % 120;
+            } else if (gameState === 'gameover') {
+                // Доигрываем частицы взрыва
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= dt;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+            }
+
+            draw();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        // =========================================================
+        //  ОБРАБОТЧИКИ СОБЫТИЙ (КЛАВИАТУРА, ТАЧ, КНОПКИ)
+        // =========================================================
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space', ' '].includes(e.key)) {
+                e.preventDefault();
+            }
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+                keys.left = true;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+                keys.right = true;
+            }
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === 'ц' || e.key === 'Ц' || e.key === ' ') {
+                keys.nitro = true;
+            }
+            if (e.key === 'p' || e.key === 'P' || e.key === 'з' || e.key === 'З' || e.key === 'Escape') {
+                if (gameState === 'playing' || gameState === 'paused') {
+                    togglePause();
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' || e.key === 'ф' || e.key === 'Ф') {
+                keys.left = false;
+            }
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+                keys.right = false;
+            }
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W' || e.key === 'ц' || e.key === 'Ц' || e.key === ' ') {
+                keys.nitro = false;
+            }
+        });
+
+        // Привязка сенсорных кнопок
+        function bindTouchBtn(id, keyName) {
+            const btn = document.getElementById(id);
+            const press = (e) => {
+                e.preventDefault();
+                keys[keyName] = true;
+                btn.classList.add('pressed');
+            };
+            const release = (e) => {
+                e.preventDefault();
+                keys[keyName] = false;
+                btn.classList.remove('pressed');
+            };
+            btn.addEventListener('touchstart', press, { passive: false });
+            btn.addEventListener('touchend', release, { passive: false });
+            btn.addEventListener('touchcancel', release, { passive: false });
+            btn.addEventListener('mousedown', press);
+            btn.addEventListener('mouseup', release);
+            btn.addEventListener('mouseleave', release);
+        }
+        bindTouchBtn('btnLeft', 'left');
+        bindTouchBtn('btnRight', 'right');
+        bindTouchBtn('btnNitro', 'nitro');
+
+        // Выбор автомобиля в меню
+        const carCards = document.querySelectorAll('.car-card');
+        carCards.forEach((card) => {
+            card.addEventListener('click', () => {
+                carCards.forEach(c => c.classList.remove('selected'));
+                card.classList.add('selected');
+                selectedCarIndex = parseInt(card.dataset.car, 10);
+            });
+        });
+
+        // Кнопки интерфейса
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+        document.getElementById('restartFromPauseBtn').addEventListener('click', startGame);
+        document.getElementById('resumeBtn').addEventListener('click', togglePause);
+        pauseBtn.addEventListener('click', togglePause);
+
+        document.getElementById('menuBtn').addEventListener('click', () => {
+            gameState = 'menu';
+            gameOverScreen.classList.add('hidden');
+            hud.classList.add('hidden');
+            touchControls.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+        });
+
+        muteBtn.addEventListener('click', () => {
+            SoundEngine.init();
+            const isMuted = SoundEngine.toggleMute();
+            muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        // Запуск фоновой анимации при загрузке
+        window.onload = () => {
+            initProps();
+            lastTime = performance.now();
+            animationId = requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
